@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,12 +19,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.Backspace
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Pause
@@ -40,7 +44,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,9 +59,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sudokuonly.app.ui.i18n.LocalAppStrings
@@ -135,158 +141,203 @@ fun GameScreen(
             )
         }
     ) { padding ->
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Status row: Mistakes & Timer
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val mistakeText = if (settings.mistakeLimitEnabled) {
-                    "${strings.mistakes}: ${gameState.mistakes}/${settings.maxMistakes}"
-                } else {
-                    "${strings.mistakes}: ${gameState.mistakes}"
+            val screenMaxWidth = maxWidth
+            val isWideTwoPane = screenMaxWidth >= 600.dp && screenMaxWidth >= maxHeight * 0.95f
+            val isLargeScreen = screenMaxWidth >= 600.dp
+
+            if (isWideTwoPane) {
+                // Two-pane layout for unfolded foldables, landscape tablets, and wide screens
+                val boardSize = minOf(maxWidth * 0.56f, maxHeight - 16.dp).coerceAtLeast(240.dp)
+
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // Left pane: square Sudoku board
+                    Box(
+                        modifier = Modifier.size(boardSize),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (gameState.status == GameStatus.PAUSED) {
+                            PausedBoardPlaceholder(onResume = onTogglePause)
+                        } else {
+                            SudokuBoardGrid(
+                                gameState = gameState,
+                                settings = settings,
+                                activeHint = activeHint,
+                                onSelectCell = { pos ->
+                                    performHaptic()
+                                    onSelectCell(pos)
+                                },
+                            )
+                        }
+                    }
+
+                    // Right pane: status, hint banner, toolbar, and 3x3 number pad
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .widthIn(max = 380.dp)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        StatusRow(
+                            gameState = gameState,
+                            settings = settings,
+                            isLargeScreen = true,
+                        )
+
+                        if (activeHint != null) {
+                            HintBanner(
+                                hint = activeHint,
+                                onApply = {
+                                    performHaptic()
+                                    onApplyHint()
+                                },
+                                onDismiss = onDismissHint,
+                            )
+                        }
+
+                        ActionToolbar(
+                            gameState = gameState,
+                            isLargeScreen = true,
+                            onUndo = {
+                                performHaptic()
+                                onUndo()
+                            },
+                            onRedo = {
+                                performHaptic()
+                                onRedo()
+                            },
+                            onErase = {
+                                performHaptic()
+                                onErase()
+                            },
+                            onToggleNotes = {
+                                performHaptic()
+                                onToggleNotes()
+                            },
+                            onRequestHint = {
+                                performHaptic()
+                                onRequestHint()
+                            },
+                        )
+
+                        // 3x3 ergonomic keypad for foldables & tablets
+                        GridNumberPad(
+                            gameState = gameState,
+                            settings = settings,
+                            remainingCounts = remainingCounts,
+                            onInputNumber = { digit ->
+                                performHaptic()
+                                onInputNumber(digit)
+                            },
+                        )
+                    }
                 }
-                Text(
-                    text = mistakeText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (gameState.mistakes > 0) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
-                    },
-                    fontWeight = FontWeight.Medium,
+            } else {
+                // Portrait / compact layout (smartly bounded so square-ish foldables never clip controls)
+                val controlsReserve = if (activeHint != null) 290.dp else 210.dp
+                val maxBoardSize = minOf(
+                    maxWidth,
+                    (maxHeight - controlsReserve).coerceAtLeast(220.dp),
+                    600.dp,
                 )
 
-                if (settings.showTimer) {
-                    Text(
-                        text = formatDuration(gameState.elapsedSeconds),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-                    )
-                }
-            }
-
-            // 9x9 Sudoku Board (or Paused Overlay)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .padding(vertical = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (gameState.status == GameStatus.PAUSED) {
-                    PausedBoardPlaceholder(onResume = onTogglePause)
-                } else {
-                    SudokuBoardGrid(
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    StatusRow(
                         gameState = gameState,
                         settings = settings,
-                        activeHint = activeHint,
-                        onSelectCell = { pos ->
-                            performHaptic()
-                            onSelectCell(pos)
-                        },
+                        isLargeScreen = isLargeScreen,
+                        modifier = Modifier.widthIn(max = maxBoardSize),
                     )
-                }
-            }
 
-            // Hint Banner (if active)
-            if (activeHint != null) {
-                HintBanner(
-                    hint = activeHint,
-                    onApply = {
-                        performHaptic()
-                        onApplyHint()
-                    },
-                    onDismiss = onDismissHint,
-                )
-            } else {
-                Spacer(Modifier.height(4.dp))
-            }
+                    Box(
+                        modifier = Modifier
+                            .size(maxBoardSize)
+                            .padding(vertical = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (gameState.status == GameStatus.PAUSED) {
+                            PausedBoardPlaceholder(onResume = onTogglePause)
+                        } else {
+                            SudokuBoardGrid(
+                                gameState = gameState,
+                                settings = settings,
+                                activeHint = activeHint,
+                                onSelectCell = { pos ->
+                                    performHaptic()
+                                    onSelectCell(pos)
+                                },
+                            )
+                        }
+                    }
 
-            // Action Toolbar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ToolButton(
-                    icon = Icons.AutoMirrored.Filled.Undo,
-                    label = strings.undo,
-                    enabled = gameState.canUndo && gameState.status == GameStatus.IN_PROGRESS,
-                    onClick = {
-                        performHaptic()
-                        onUndo()
-                    },
-                )
-                ToolButton(
-                    icon = Icons.AutoMirrored.Filled.Redo,
-                    label = strings.redo,
-                    enabled = gameState.canRedo && gameState.status == GameStatus.IN_PROGRESS,
-                    onClick = {
-                        performHaptic()
-                        onRedo()
-                    },
-                )
-                ToolButton(
-                    icon = Icons.Default.Backspace,
-                    label = strings.erase,
-                    enabled = gameState.status == GameStatus.IN_PROGRESS,
-                    onClick = {
-                        performHaptic()
-                        onErase()
-                    },
-                )
-                NotesToolButton(
-                    isActive = gameState.notesMode,
-                    enabled = gameState.status == GameStatus.IN_PROGRESS,
-                    onClick = {
-                        performHaptic()
-                        onToggleNotes()
-                    },
-                )
-                ToolButton(
-                    icon = Icons.Default.Lightbulb,
-                    label = strings.hint,
-                    enabled = gameState.status == GameStatus.IN_PROGRESS,
-                    onClick = {
-                        performHaptic()
-                        onRequestHint()
-                    },
-                )
-            }
+                    if (activeHint != null) {
+                        HintBanner(
+                            hint = activeHint,
+                            onApply = {
+                                performHaptic()
+                                onApplyHint()
+                            },
+                            onDismiss = onDismissHint,
+                            modifier = Modifier.widthIn(max = maxBoardSize),
+                        )
+                    } else {
+                        Spacer(Modifier.height(4.dp))
+                    }
 
-            // Number Pad 1-9
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                for (digit in 1..9) {
-                    val remaining = remainingCounts[digit] ?: 0
-                    val isCompleted = remaining == 0 && settings.hideCompletedNumbers
-                    NumberKeyButton(
-                        digit = digit,
-                        remaining = remaining,
-                        dimmed = isCompleted,
-                        enabled = gameState.status == GameStatus.IN_PROGRESS && !isCompleted,
-                        onClick = {
+                    ActionToolbar(
+                        gameState = gameState,
+                        isLargeScreen = isLargeScreen,
+                        onUndo = {
+                            performHaptic()
+                            onUndo()
+                        },
+                        onRedo = {
+                            performHaptic()
+                            onRedo()
+                        },
+                        onErase = {
+                            performHaptic()
+                            onErase()
+                        },
+                        onToggleNotes = {
+                            performHaptic()
+                            onToggleNotes()
+                        },
+                        onRequestHint = {
+                            performHaptic()
+                            onRequestHint()
+                        },
+                        modifier = Modifier.widthIn(max = maxBoardSize),
+                    )
+
+                    RowNumberPad(
+                        gameState = gameState,
+                        settings = settings,
+                        remainingCounts = remainingCounts,
+                        availableWidth = minOf(screenMaxWidth, maxBoardSize),
+                        onInputNumber = { digit ->
                             performHaptic()
                             onInputNumber(digit)
                         },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .widthIn(max = maxBoardSize)
+                            .padding(top = 4.dp, bottom = 10.dp),
                     )
                 }
             }
@@ -346,6 +397,187 @@ fun GameScreen(
 }
 
 @Composable
+private fun StatusRow(
+    gameState: GameState,
+    settings: GameSettings,
+    isLargeScreen: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val strings = LocalAppStrings.current
+    val textStyle = if (isLargeScreen) {
+        MaterialTheme.typography.titleSmall
+    } else {
+        MaterialTheme.typography.bodyMedium
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val mistakeText = if (settings.mistakeLimitEnabled) {
+            "${strings.mistakes}: ${gameState.mistakes}/${settings.maxMistakes}"
+        } else {
+            "${strings.mistakes}: ${gameState.mistakes}"
+        }
+        Text(
+            text = mistakeText,
+            style = textStyle,
+            color = if (gameState.mistakes > 0) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+            },
+            fontWeight = FontWeight.Medium,
+        )
+
+        if (settings.showTimer) {
+            Text(
+                text = formatDuration(gameState.elapsedSeconds),
+                style = textStyle,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActionToolbar(
+    gameState: GameState,
+    isLargeScreen: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onErase: () -> Unit,
+    onToggleNotes: () -> Unit,
+    onRequestHint: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val strings = LocalAppStrings.current
+    val iconSize = if (isLargeScreen) 28.dp else 24.dp
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ToolButton(
+            icon = Icons.AutoMirrored.Filled.Undo,
+            label = strings.undo,
+            iconSize = iconSize,
+            enabled = gameState.canUndo && gameState.status == GameStatus.IN_PROGRESS,
+            onClick = onUndo,
+        )
+        ToolButton(
+            icon = Icons.AutoMirrored.Filled.Redo,
+            label = strings.redo,
+            iconSize = iconSize,
+            enabled = gameState.canRedo && gameState.status == GameStatus.IN_PROGRESS,
+            onClick = onRedo,
+        )
+        ToolButton(
+            icon = Icons.AutoMirrored.Filled.Backspace,
+            label = strings.erase,
+            iconSize = iconSize,
+            enabled = gameState.status == GameStatus.IN_PROGRESS,
+            onClick = onErase,
+        )
+        NotesToolButton(
+            isActive = gameState.notesMode,
+            iconSize = iconSize,
+            enabled = gameState.status == GameStatus.IN_PROGRESS,
+            onClick = onToggleNotes,
+        )
+        ToolButton(
+            icon = Icons.Default.Lightbulb,
+            label = strings.hint,
+            iconSize = iconSize,
+            enabled = gameState.status == GameStatus.IN_PROGRESS,
+            onClick = onRequestHint,
+        )
+    }
+}
+
+@Composable
+private fun RowNumberPad(
+    gameState: GameState,
+    settings: GameSettings,
+    remainingCounts: Map<Int, Int>,
+    availableWidth: Dp,
+    onInputNumber: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val keyWidth = (availableWidth - 32.dp) / 9f
+    val density = LocalDensity.current
+    val digitFontSize = with(density) { (keyWidth * 0.52f).coerceIn(16.dp, 30.dp).toSp() }
+    val countFontSize = with(density) { (keyWidth * 0.26f).coerceIn(9.dp, 14.dp).toSp() }
+    val keyHeight = (keyWidth * 1.45f).coerceIn(50.dp, 72.dp)
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        for (digit in 1..9) {
+            val remaining = remainingCounts[digit] ?: 0
+            val isCompleted = remaining == 0 && settings.hideCompletedNumbers
+            NumberKeyButton(
+                digit = digit,
+                remaining = remaining,
+                dimmed = isCompleted,
+                enabled = gameState.status == GameStatus.IN_PROGRESS && !isCompleted,
+                digitFontSize = digitFontSize,
+                countFontSize = countFontSize,
+                keyHeight = keyHeight,
+                onClick = { onInputNumber(digit) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun GridNumberPad(
+    gameState: GameState,
+    settings: GameSettings,
+    remainingCounts: Map<Int, Int>,
+    onInputNumber: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (row in 0..2) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (col in 1..3) {
+                    val digit = row * 3 + col
+                    val remaining = remainingCounts[digit] ?: 0
+                    val isCompleted = remaining == 0 && settings.hideCompletedNumbers
+                    NumberKeyButton(
+                        digit = digit,
+                        remaining = remaining,
+                        dimmed = isCompleted,
+                        enabled = gameState.status == GameStatus.IN_PROGRESS && !isCompleted,
+                        digitFontSize = 26.sp,
+                        countFontSize = 12.sp,
+                        keyHeight = 64.dp,
+                        onClick = { onInputNumber(digit) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SudokuBoardGrid(
     gameState: GameState,
     settings: GameSettings,
@@ -355,13 +587,22 @@ private fun SudokuBoardGrid(
     val boardColors = LocalSudokuBoardColors.current
     val selected = gameState.selectedPosition
     val selectedValue = selected?.let { gameState.board[it].value }?.takeIf { it != 0 }
+    val density = LocalDensity.current
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            .aspectRatio(1f)
             .clip(RoundedCornerShape(8.dp))
             .background(boardColors.boardBackground),
     ) {
+        // Dynamically scale digit & note fonts proportionally to cell resolution
+        val cellSize = minOf(maxWidth, maxHeight) / 9f
+        val digitFontSize = with(density) { (cellSize * 0.58f).coerceIn(14.dp, 44.dp).toSp() }
+        val noteFontSize = with(density) { (cellSize * 0.24f).coerceIn(7.dp, 16.dp).toSp() }
+        val thinStrokeDp = (cellSize * 0.024f).coerceIn(1.dp, 1.5.dp)
+        val thickStrokeDp = (cellSize * 0.062f).coerceIn(2.2.dp, 3.5.dp)
+
         Column(modifier = Modifier.fillMaxSize()) {
             for (r in 0..8) {
                 Row(
@@ -396,6 +637,8 @@ private fun SudokuBoardGrid(
                             cell = cell,
                             backgroundColor = bgColor,
                             isMistake = isMistake,
+                            digitFontSize = digitFontSize,
+                            noteFontSize = noteFontSize,
                             onClick = { onSelectCell(pos) },
                             modifier = Modifier
                                 .weight(1f)
@@ -410,8 +653,8 @@ private fun SudokuBoardGrid(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val cellW = size.width / 9f
             val cellH = size.height / 9f
-            val thinStroke = 1.dp.toPx()
-            val thickStroke = 2.5.dp.toPx()
+            val thinStroke = thinStrokeDp.toPx()
+            val thickStroke = thickStrokeDp.toPx()
 
             for (i in 0..9) {
                 val isThick = i % 3 == 0
@@ -443,6 +686,8 @@ private fun SudokuCellView(
     cell: Cell,
     backgroundColor: Color,
     isMistake: Boolean,
+    digitFontSize: TextUnit,
+    noteFontSize: TextUnit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -461,7 +706,8 @@ private fun SudokuCellView(
         if (cell.isFilled) {
             Text(
                 text = cell.value.toString(),
-                fontSize = 22.sp,
+                fontSize = digitFontSize,
+                lineHeight = digitFontSize,
                 fontWeight = if (cell.isGiven) FontWeight.Bold else FontWeight.Medium,
                 color = when {
                     isMistake -> boardColors.errorText
@@ -492,8 +738,8 @@ private fun SudokuCellView(
                                 if (digit in cell.notes) {
                                     Text(
                                         text = digit.toString(),
-                                        fontSize = 9.sp,
-                                        lineHeight = 9.sp,
+                                        fontSize = noteFontSize,
+                                        lineHeight = noteFontSize,
                                         color = boardColors.notesText,
                                     )
                                 }
@@ -548,10 +794,11 @@ private fun HintBanner(
     hint: Hint,
     onApply: () -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
         colors = CardDefaults.cardColors(
@@ -596,6 +843,7 @@ private fun HintBanner(
 private fun ToolButton(
     icon: ImageVector,
     label: String,
+    iconSize: Dp,
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
@@ -607,7 +855,7 @@ private fun ToolButton(
             .padding(horizontal = 8.dp, vertical = 6.dp)
             .alpha(if (enabled) 1f else 0.38f),
     ) {
-        Icon(imageVector = icon, contentDescription = label, modifier = Modifier.size(24.dp))
+        Icon(imageVector = icon, contentDescription = label, modifier = Modifier.size(iconSize))
         Spacer(Modifier.height(2.dp))
         Text(text = label, style = MaterialTheme.typography.labelSmall)
     }
@@ -616,6 +864,7 @@ private fun ToolButton(
 @Composable
 private fun NotesToolButton(
     isActive: Boolean,
+    iconSize: Dp,
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
@@ -648,7 +897,7 @@ private fun NotesToolButton(
                 imageVector = Icons.Default.Edit,
                 contentDescription = strings.notes,
                 tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(iconSize),
             )
         }
         Spacer(Modifier.height(2.dp))
@@ -666,6 +915,9 @@ private fun NumberKeyButton(
     remaining: Int,
     dimmed: Boolean,
     enabled: Boolean,
+    digitFontSize: TextUnit,
+    countFontSize: TextUnit,
+    keyHeight: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -673,7 +925,7 @@ private fun NumberKeyButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier
-            .height(58.dp)
+            .height(keyHeight)
             .alpha(if (dimmed) 0.25f else 1f),
         shape = RoundedCornerShape(10.dp),
         contentPadding = PaddingValues(vertical = 4.dp, horizontal = 0.dp),
@@ -681,12 +933,14 @@ private fun NumberKeyButton(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = digit.toString(),
-                fontSize = 20.sp,
+                fontSize = digitFontSize,
+                lineHeight = digitFontSize,
                 fontWeight = FontWeight.Bold,
             )
             Text(
                 text = remaining.toString(),
-                fontSize = 10.sp,
+                fontSize = countFontSize,
+                lineHeight = countFontSize,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
             )
         }

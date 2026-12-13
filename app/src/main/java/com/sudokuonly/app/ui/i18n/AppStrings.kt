@@ -88,6 +88,14 @@ data class AppStrings(
     val bestStreak: String,
     val resetStats: String,
     val noStatsYet: String,
+    // About
+    val aboutApp: String,
+    val aboutDescription: String,
+    val versionLabel: String,
+    val authorLabel: String,
+    val licenseLabel: String,
+    val sourceCodeLabel: String,
+    val close: String,
 ) {
     fun difficultyName(difficulty: Difficulty): String = when (difficulty) {
         Difficulty.EASY -> difficultyEasy
@@ -197,6 +205,13 @@ val PolishStrings = AppStrings(
     bestStreak = "Najlepsza seria",
     resetStats = "Wyzeruj statystyki",
     noStatsYet = "Brak danych dla tego poziomu.",
+    aboutApp = "O aplikacji",
+    aboutDescription = "Darmowa, otwartoźródłowa gra Sudoku na Androida — 100% offline, bez reklam i bez śledzenia.",
+    versionLabel = "Wersja",
+    authorLabel = "Autor",
+    licenseLabel = "Licencja",
+    sourceCodeLabel = "Kod źródłowy",
+    close = "Zamknij",
 )
 
 val EnglishStrings = AppStrings(
@@ -277,6 +292,13 @@ val EnglishStrings = AppStrings(
     bestStreak = "Best Streak",
     resetStats = "Reset Statistics",
     noStatsYet = "No statistics yet for this difficulty.",
+    aboutApp = "About",
+    aboutDescription = "Free, open-source Sudoku for Android — 100% offline, zero ads, and zero tracking.",
+    versionLabel = "Version",
+    authorLabel = "Author",
+    licenseLabel = "License",
+    sourceCodeLabel = "Source code",
+    close = "Close",
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {
